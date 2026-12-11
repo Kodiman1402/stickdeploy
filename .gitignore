@@ -1,0 +1,11 @@
+# Gebaute App und Icon bleiben lokal
+StickDeploy.app/
+Resources/AppIcon.icns
+
+# Laufzeitdaten, wenn das Werkzeug ohne Projekt (standalone) arbeitet
+/builds/
+/logs/
+*.log
+
+# macOS
+.DS_Store
