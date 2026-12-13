@@ -6,7 +6,10 @@
 #
 #   bash scripts/hw-device.sh list                 # verbundene Geraete (vega device list)
 #   bash scripts/hw-device.sh discover             # WLAN nach offenem Port 5555 absuchen
-#   bash scripts/hw-device.sh connect 192.168.178.124
+#   bash scripts/hw-device.sh connect 192.168.178.124        # Port 5555
+#   bash scripts/hw-device.sh connect 192.168.178.124 5556   # anderer Port
+#   bash scripts/hw-device.sh disconnect                     # alle Verbindungen trennen
+#   bash scripts/hw-device.sh disconnect 192.168.178.124 [PORT]
 #   bash scripts/hw-device.sh pair --code ABC-123 [--vendor MABC1234567]
 #   bash scripts/hw-device.sh login                # Developer-Login (LWA)
 #   bash scripts/hw-device.sh info                 # Geraeteinfo
@@ -36,12 +39,37 @@ else
   VDA="$(vega which vda 2>/dev/null | tail -1)"
 fi
 
-# Verbindet per vda (TCP/IP). Ohne vda bleibt nur `vega device list`, das bei
-# bereits bekannter Verbindung ebenfalls funktioniert.
+# "IP [PORT]" oder "IP:PORT" -> "IP:PORT"; ohne IP leer. Ungueltiger Port:
+# Meldung auf stderr und Exit 2. Gemeinsam fuer connect und disconnect.
+ziel_mit_port() {
+  local ip="${1:-}" port="${2:-}" ziel pruefport
+  [ -n "$ip" ] || return 0
+  case "$ip" in
+    *:*) ziel="$ip" ;;                       # Port steht schon dabei
+    *) ziel="$ip:${port:-$PORT}" ;;
+  esac
+  pruefport="${ziel##*:}"
+  case "$pruefport" in
+    ""|*[!0-9]*) echo "[!] Port ungueltig: '$pruefport' (erlaubt 1-65535)" >&2; return 2 ;;
+  esac
+  if [ $((10#$pruefport)) -lt 1 ] || [ $((10#$pruefport)) -gt 65535 ]; then
+    echo "[!] Port ungueltig: $pruefport (erlaubt 1-65535)" >&2
+    return 2
+  fi
+  echo "$ziel"
+}
+
+# Verbindet per vda (TCP/IP). Ziel ist "IP" oder "IP:PORT"; ohne Port gilt
+# $PORT. Ohne vda bleibt nur `vega device list`, das bei bereits bekannter
+# Verbindung ebenfalls funktioniert.
 connect_ip() {
-  local ip="$1"
+  local ziel="$1"
   [ -n "$VDA" ] || return 1
-  "$VDA" connect "$ip:$PORT" >/dev/null 2>&1
+  case "$ziel" in
+    *:*) ;;                                  # Port steht schon dabei
+    *) ziel="$ziel:$PORT" ;;
+  esac
+  "$VDA" connect "$ziel" >/dev/null 2>&1
 }
 
 geraete() {
@@ -140,14 +168,19 @@ cmd_discover() {
   return 0
 }
 
+# Verbindet mit einer Adresse aus der Hand: connect <IP> [PORT] oder
+# <IP:PORT>. Ohne Port gilt 5555 wie bei discover.
 cmd_connect() {
-  local ip="${1:-}"
-  [ -n "$ip" ] || { echo "[!] IP fehlt: hw-device.sh connect <IP>" >&2; return 2; }
-  if ! connect_ip "$ip"; then
-    echo "[!] vda connect $ip:$PORT fehlgeschlagen" >&2
+  local ip="${1:-}" ziel rc
+  [ -n "$ip" ] || { echo "[!] IP fehlt: hw-device.sh connect <IP> [PORT]" >&2; return 2; }
+  ziel="$(ziel_mit_port "$@")"
+  rc=$?
+  [ "$rc" -eq 0 ] || return "$rc"
+  if ! connect_ip "$ziel"; then
+    echo "[!] vda connect $ziel fehlgeschlagen" >&2
     return 3
   fi
-  echo "vda connect $ip:$PORT ok"
+  echo "vda connect $ziel ok"
   # vda meldet auch dann Erfolg, wenn das Geraet schlaeft - darum nachfassen.
   if ! cmd_connected; then
     echo "[i] Geraet antwortet noch nicht."
@@ -156,6 +189,41 @@ cmd_connect() {
     return 3
   fi
   cmd_list
+}
+
+# Trennt die Verbindung: disconnect [IP [PORT]] oder [IP:PORT]. Ohne Adresse
+# werden alle TCP/IP-Verbindungen getrennt (vda disconnect ohne Ziel).
+cmd_disconnect() {
+  local ziel="" rc=0
+  if [ -n "${1:-}" ]; then
+    ziel="$(ziel_mit_port "$@")"
+    rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
+  fi
+  if [ -z "$VDA" ]; then
+    echo "[!] vda nicht gefunden - ~/vega/env pruefen" >&2
+    return 1
+  fi
+
+  if [ -n "$ziel" ]; then
+    "$VDA" disconnect "$ziel" 2>&1
+  else
+    "$VDA" disconnect 2>&1
+  fi
+  rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "[!] vda disconnect ${ziel:-alle} fehlgeschlagen" >&2
+    return 1
+  fi
+  echo "vda disconnect ${ziel:-alle} ok"
+  # vda meldet Erfolg auch bei laengst getrennter Verbindung - Zustand pruefen.
+  if cmd_connected; then
+    echo "[!] Geraet ist weiterhin verbunden." >&2
+    geraete >&2
+    return 1
+  fi
+  echo "keine Geraete mehr verbunden"
+  return 0
 }
 
 # Koppeln im Entwicklermodus. Ohne --vendor fragt die Vega-CLI interaktiv nach
@@ -193,6 +261,11 @@ cmd_login() {
   vega devmode login < /dev/null 2>&1
 }
 
+# Kopfkommentar als Hilfe ausgeben - von Zeile 2 bis zur ersten Leerzeile.
+hilfe() {
+  sed -n '2,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+}
+
 case "${1:-}" in
   list) shift; cmd_list ;;
   connected) cmd_connected ;;
@@ -200,14 +273,15 @@ case "${1:-}" in
   info) shift; cmd_info ;;
   discover) shift; cmd_discover ;;
   connect) shift; cmd_connect "$@" ;;
+  disconnect) shift; cmd_disconnect "$@" ;;
   pair) shift; cmd_pair "$@" ;;
   login|devmode-login) shift; cmd_login ;;
   ""|-h|--help)
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
+    hilfe
     ;;
   *)
     echo "unbekannter Befehl: $1" >&2
-    sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2
+    hilfe >&2
     exit 2
     ;;
 esac

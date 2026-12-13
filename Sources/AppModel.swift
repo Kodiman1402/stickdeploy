@@ -85,11 +85,29 @@ final class AppModel: ObservableObject {
     @Published var pairCode = ""
     @Published var vendorID = ""
 
+    /// Manuelle Adresse für „Oder direkt verbinden“. Bleibt über
+    /// `UserDefaults` für den nächsten Start gespeichert.
+    @Published var manualHost: String = "" {
+        didSet { UserDefaults.standard.set(manualHost, forKey: Self.manualHostKey) }
+    }
+    @Published var manualPort: String = "5555" {
+        didSet { UserDefaults.standard.set(manualPort, forKey: Self.manualPortKey) }
+    }
+
+    private static let manualHostKey = "stickdeploy.manualHost"
+    private static let manualPortKey = "stickdeploy.manualPort"
+
     @Published var launchAfterInstall = true
     @Published var buildIfNewer = true
     @Published var writeLiveLog = false
 
     private var tasks: [ShellTask] = []
+
+    init() {
+        let defaults = UserDefaults.standard
+        manualHost = defaults.string(forKey: Self.manualHostKey) ?? ""
+        manualPort = defaults.string(forKey: Self.manualPortKey) ?? "5555"
+    }
 
     var connected: Bool { deviceCount > 0 }
     var deviceStatusText: String { connected ? "Gerät verbunden: \(deviceSerial)" : "Kein Gerät verbunden." }
@@ -100,6 +118,18 @@ final class AppModel: ObservableObject {
     var canInstall: Bool { connected && selectedVPKG != nil && !busy }
     var canPair: Bool { !pairCode.trimmingCharacters(in: .whitespaces).isEmpty && !busy }
     var canConnect: Bool { !busy }
+
+    /// Port ist leer (= 5555) oder eine Zahl von 1 bis 65535.
+    var manualPortValid: Bool {
+        let text = manualPort.trimmingCharacters(in: .whitespaces)
+        if text.isEmpty { return true }
+        guard text.allSatisfy(\.isNumber), let nummer = Int(text) else { return false }
+        return (1...65535).contains(nummer)
+    }
+
+    var canConnectManual: Bool {
+        !manualHost.trimmingCharacters(in: .whitespaces).isEmpty && manualPortValid && !busy
+    }
 
     // MARK: Log
 
@@ -199,14 +229,65 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// „Oder direkt verbinden“: IP und Port aus den Feldern, ohne WLAN-Suche.
+    /// Der Port ist optional - leer bedeutet 5555 wie im Skript.
+    func connectManual() {
+        let host = manualHost.trimmingCharacters(in: .whitespaces)
+        let port = manualPort.trimmingCharacters(in: .whitespaces)
+        let ziel = port.isEmpty ? host : "\(host):\(port)"
+
+        guard !host.isEmpty else {
+            appendLog("== Verbinden (manuell) ==")
+            appendLog("  [!] IP-Adresse fehlt - z. B. 192.168.178.124")
+            appendLog("")
+            return
+        }
+        guard manualPortValid else {
+            appendLog("== Verbinden (manuell) ==")
+            appendLog("  [!] Port \(port) ungültig - erlaubt sind 1 bis 65535")
+            appendLog("")
+            return
+        }
+
+        var args = "scripts/hw-device.sh connect \(shellQuote(host))"
+        if !port.isEmpty { args += " \(shellQuote(port))" }
+        run(args,
+            titel: "Verbinden mit \(ziel)",
+            busyText: "Verbinde mit \(ziel) …") { code in
+            self.deviceCount = code == 0 ? 1 : 0
+            if code == 0 {
+                self.deviceSerial = ziel
+                // Getrimmt und mit Vorgabe-Port zurück in die Felder.
+                self.manualHost = host
+                self.manualPort = port.isEmpty ? "5555" : port
+            }
+        }
+    }
+
+    /// Trennt die Verbindung: mit bekannter Adresse gezielt, sonst alle.
+    func disconnect() {
+        let host = knownHost()
+        var args = "scripts/hw-device.sh disconnect"
+        if !host.isEmpty { args += " \(shellQuote(host))" }
+        run(args, titel: "Verbindung trennen", busyText: "Trenne Verbindung …") { code in
+            if code == 0 {
+                self.deviceCount = 0
+                self.deviceSerial = ""
+            } else {
+                // Zustand ehrlich neu abfragen (z. B. wenn das Gerät weiter antwortet).
+                self.refreshDevices()
+            }
+        }
+    }
+
     /// Adresse fuer „Verbinden“: zuletzt bekannte, sonst aus dem Log gelesen
-    /// (`192.168.x.x:5555` in der Ausgabe von discover/list).
+    /// (`192.168.x.x[:PORT]` in der Ausgabe von discover/list).
     private func knownHost() -> String {
         if !deviceSerial.isEmpty { return deviceSerial }
-        let muster = try? NSRegularExpression(pattern: #"(\d{1,3}(?:\.\d{1,3}){3})(?::5555)?"#)
+        let muster = try? NSRegularExpression(pattern: #"\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?"#)
         let bereich = NSRange(log.startIndex..., in: log)
         guard let treffer = muster?.matches(in: log, range: bereich).last,
-              let r = Range(treffer.range(at: 1), in: log) else { return "" }
+              let r = Range(treffer.range, in: log) else { return "" }
         return String(log[r])
     }
 

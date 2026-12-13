@@ -18,7 +18,7 @@ als Git-Submodul unter `tools/StickDeploy/`; dort kommen die Pakete aus
 | `Sources/ContentView.swift` | Karten 1–3, Log, Fußzeile |
 | `Sources/AppModel.swift` | Gerät, Pakete, Koppeln, Installation, Log |
 | `Sources/ShellTask.swift` | `bash -c` mit Streaming, stdin zu |
-| `scripts/hw-device.sh` | `list`, `discover`, `connect`, `pair`, `login`, `info`, `connected`, `status` |
+| `scripts/hw-device.sh` | `list`, `discover`, `connect`, `disconnect`, `pair`, `login`, `info`, `connected`, `status` |
 | `scripts/hw-deploy.sh` | `builds`, `build [--if-newer]`, `manifest`, `install`, `launch`, `log`, `state` |
 | `Resources/Emblem.png` | Logo im Kopf der App und als App-Icon |
 
@@ -71,7 +71,11 @@ STICKDEPLOY_PROJECT=/pfad/zum/projekt bash scripts/hw-deploy.sh builds
 
 1. **Gerät** – „Im WLAN suchen“ prüft das lokale `/24`-Netz auf offenen Port
    5555 und verbindet per `vda connect`. „Aktualisieren“ fragt
-   `vega device list` erneut. „Verbinden“ nutzt die zuletzt bekannte Adresse.
+   `vega device list` erneut. „Verbinden“ nutzt die zuletzt bekannte Adresse,
+   „Trennen“ löst `vda disconnect` für diese Adresse aus (bzw. für alle).
+   Ist die Adresse bekannt, lässt sie sich auch **von Hand** eintragen
+   (Zeile „Oder direkt verbinden“: IP und Port, leer = 5555); die Werte
+   bleiben für den nächsten Start gespeichert.
 2. **Koppeln (nur einmal nötig)** – am TV: Einstellungen → My Fire TV →
    Developer Options → Entwicklermodus. Der TV zeigt einen Code
    (`ABC-123`), gültig für 5 Minuten. Ohne `--vendor` fragt die Vega-CLI
@@ -93,6 +97,10 @@ STICKDEPLOY_PROJECT=/pfad/zum/projekt bash scripts/hw-deploy.sh builds
 bash scripts/hw-device.sh list
 bash scripts/hw-device.sh discover
 bash scripts/hw-device.sh connect 192.168.178.124
+bash scripts/hw-device.sh connect 192.168.178.124 5556
+bash scripts/hw-device.sh connect 192.168.178.124:5556
+bash scripts/hw-device.sh disconnect
+bash scripts/hw-device.sh disconnect 192.168.178.124 5556
 bash scripts/hw-device.sh pair --code ABC-123 --vendor MABC1234567
 bash scripts/hw-deploy.sh builds
 bash scripts/hw-deploy.sh build --if-newer

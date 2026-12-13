@@ -18,7 +18,7 @@ struct ContentView: View {
     @EnvironmentObject var model: AppModel
     @FocusState private var fokus: Feld?
 
-    enum Feld: Hashable { case code, vendor }
+    enum Feld: Hashable { case code, vendor, ip, port }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -166,6 +166,58 @@ struct GeraetPanel: View {
                 .buttonStyle(.bordered)
                 .disabled(model.busy)
 
+                Button {
+                    model.disconnect()
+                } label: {
+                    Label("Trennen", systemImage: "wifi.slash")
+                }
+                .buttonStyle(.bordered)
+                .disabled(model.busy || !model.connected)
+
+                Spacer()
+            }
+
+            HStack(spacing: 8) {
+                Text("Oder direkt verbinden:")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.dim)
+
+                TextField("IP-Adresse, z. B. 192.168.178.124", text: $model.manualHost)
+                    .textFieldStyle(.roundedBorder)
+                    .focused(fokus, equals: .ip)
+                    .frame(width: 230)
+                    .onSubmit { if model.canConnectManual { model.connectManual() } }
+
+                Text("Port")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.dim)
+
+                TextField("5555", text: $model.manualPort)
+                    .textFieldStyle(.roundedBorder)
+                    .focused(fokus, equals: .port)
+                    .frame(width: 64)
+                    .onChange(of: model.manualPort) { neu in
+                        // Nur Ziffern, höchstens fünf Stellen.
+                        let ziffern = String(neu.filter(\.isNumber).prefix(5))
+                        if ziffern != neu { model.manualPort = ziffern }
+                    }
+                    .onSubmit { if model.canConnectManual { model.connectManual() } }
+
+                Button {
+                    model.connectManual()
+                } label: {
+                    Label("Direkt verbinden", systemImage: "bolt.horizontal.circle")
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Theme.accent)
+                .disabled(!model.canConnectManual)
+
+                if !model.manualPortValid {
+                    Text("Port 1–65535")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Theme.faint)
+                }
+
                 Spacer()
             }
 
@@ -173,7 +225,7 @@ struct GeraetPanel: View {
                 .font(.system(size: 12.5))
                 .foregroundStyle(model.connected ? Theme.ok : Theme.dim)
 
-            Hinweis(text: "„Im WLAN suchen“ prüft das lokale Netz auf Port 5555. Der Stick muss eingeschaltet und im selben WLAN sein.")
+            Hinweis(text: "„Im WLAN suchen“ prüft das lokale Netz auf Port 5555. Der Stick muss eingeschaltet und im selben WLAN sein. Alternativ IP und Port von Hand eintragen - die Werte bleiben für den nächsten Start gespeichert.")
         }
     }
 }
