@@ -305,6 +305,16 @@ final class AppModel: ObservableObject {
         run("scripts/hw-device.sh login", titel: "Developer-Login (Amazon)")
     }
 
+    /// Seite zum Einrichten des Amazon-Developer-Kontos (Vega OS, Fire TV Sticks).
+    static let developerAccountURL = "https://developer.amazon.com/vega"
+
+    /// Oeffnet die Kontoseite im Standardbrowser - der eigentliche Login
+    /// laeuft danach ueber „Developer-Login“ (`vega devmode login`).
+    func openDeveloperAccount() {
+        guard let url = URL(string: Self.developerAccountURL) else { return }
+        NSWorkspace.shared.open(url)
+    }
+
     // MARK: Pakete
 
     func loadBuilds() {

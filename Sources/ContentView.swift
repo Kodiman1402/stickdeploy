@@ -260,6 +260,14 @@ struct KoppelnPanel: View {
 
                 Spacer()
 
+                Button {
+                    model.openDeveloperAccount()
+                } label: {
+                    Label("Konto einrichten", systemImage: "person.badge.key")
+                }
+                .buttonStyle(.bordered)
+                .help("Amazon-Developer-Konto für Vega OS anlegen - öffnet developer.amazon.com im Browser")
+
                 Button("Developer-Login") { model.developerLogin() }
                     .buttonStyle(.bordered)
                     .disabled(model.busy)

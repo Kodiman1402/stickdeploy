@@ -82,7 +82,10 @@ STICKDEPLOY_PROJECT=/pfad/zum/projekt bash scripts/hw-deploy.sh builds
    interaktiv nach dem Vendor; die App schließt stdin, damit nichts hängt –
    bei mehreren Vendors die Vendor-ID (`MABC…`) eintragen.
    „Developer-Login“ startet den Amazon-Login (`vega devmode login`): URL und
-   Code erscheinen im Log, die Freigabe passiert im Browser.
+   Code erscheinen im Log, die Freigabe passiert im Browser. „Konto einrichten“
+   (links daneben) öffnet die Vega-Seite von Amazon
+   (`https://developer.amazon.com/vega`) – dort lässt sich das Developer-Konto
+   anlegen, falls noch keins existiert.
 3. **App installieren** – Paket aus `builds/` bzw. `apps/vegaiptv/build/`
    wählen (armv7 wird bevorzugt) oder „Andere Datei …“. Optionen:
    *Vorher bauen, wenn Quellen neuer sind* (`build --if-newer`),
